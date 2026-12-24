@@ -48,6 +48,7 @@
 
 static pam_handle_t *pamh = NULL;
 static char doas_prompt[128];
+static int conversation_failed = 0;
 static sig_atomic_t volatile caught_signal = 0;
 
 static void
@@ -119,6 +120,8 @@ pamconv(int nmsgs, const struct pam_message **msgs,
 	return PAM_SUCCESS;
 
 fail:
+	conversation_failed = 1;
+
 	/* overwrite and free response buffers */
 	for (i = 0; i < nmsgs; i++) {
 		if (rsp[i].resp == NULL)
@@ -286,20 +289,24 @@ pamauth(const char *user, const char *myname, int interactive, int nopass, int p
 		    "\rdoas (%.32s@%.32s) password: ", myname, host);
 
 		/* authenticate */
-		for (int i = 0; i < AUTH_RETRIES; i++) {
+		for (int attempt = 1; ; attempt++) {
 			ret = pam_authenticate(pamh, 0);
-			if (ret != PAM_SUCCESS) {
-				syslog(LOG_AUTHPRIV | LOG_NOTICE, "failed auth for %s", myname);
-
-				if (i == AUTH_RETRIES - 1) {
-					pamcleanup(ret, sess, cred);
-					errx(1, "Authentication failed");
-				}
-				else
-					warnx("Authentication failed");
-			}
-			else
+			if (ret == PAM_SUCCESS)
 				break;
+
+			syslog(LOG_AUTHPRIV | LOG_NOTICE, "failed auth for %s", myname);
+
+			/*
+			 * Only a rejected password is worth asking for again.
+			 * PAM stacks can report a failed prompt (e.g. no tty)
+			 * as PAM_AUTH_ERR, so that is tracked separately.
+			 */
+			if (ret != PAM_AUTH_ERR || conversation_failed ||
+			    attempt >= AUTH_RETRIES) {
+				pamcleanup(ret, sess, cred);
+				errx(1, "Authentication failed");
+			}
+			warnx("Authentication failed");
 		}
 	}
 
