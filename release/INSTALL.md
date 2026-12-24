@@ -32,4 +32,7 @@ others become root. **Keep a root shell open until you have tested it.**
 4. As a normal user, check that `doas id` accepts your password **and rejects
    a wrong one**.
 
-The `persist` option is not compiled in, matching the upstream default.
+To be asked for your password only once every 5 minutes per terminal, like
+`sudo`, use `permit persist :wheel` instead. `doas -L` forgets the login early.
+Support for this is off by default upstream, which considers it "new and
+potentially dangerous"; it does nothing unless a rule says `persist`.

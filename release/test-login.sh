@@ -9,9 +9,10 @@ set -eu
 
 install -o root -g root -m 4755 "$1" /usr/local/bin/doas
 useradd -m permitted
+useradd -m persistent
 useradd -m unlisted
-echo 'permitted:right' | chpasswd
-echo 'permit permitted' >/etc/doas.conf
+printf '%s\n' permitted:right persistent:right | chpasswd
+printf '%s\n' 'permit permitted' 'permit persist persistent' >/etc/doas.conf
 chmod 0400 /etc/doas.conf
 cat >/etc/pam.d/doas <<'PAM'
 @include common-auth
@@ -59,6 +60,35 @@ wait "$first" || { cat /tmp/login-1; fail "correct password"; }
 wait "$second" || { cat /tmp/login-2; fail "correct password on 2nd attempt"; }
 wait "$third" || { cat /tmp/login-3; fail "correct password on 3rd attempt"; }
 wait "$rejected" || { cat /tmp/login-4; fail "three wrong passwords"; }
+
+# One password must cover later commands on the same tty until doas -L, and
+# only for rules that say persist.
+cat >/tmp/persist.exp <<'EXP'
+set timeout 20
+lassign $argv expected_result
+set prompts 0
+set result none
+spawn sh -c {
+	doas id -u || exit 1
+	doas -n id -u && echo remembered || echo forgotten
+	doas -L
+	doas -n id -u && echo not-cleared
+}
+expect {
+	"password: " { send -- "right\r"; incr prompts; exp_continue }
+	-re {(remembered|forgotten)\r\n} { set result $expect_out(1,string); exp_continue }
+	"not-cleared" { puts "doas -L did not clear the login"; exit 1 }
+	timeout { puts "timed out"; exit 1 }
+	eof {}
+}
+if {$prompts != 1 || $result ne $expected_result} {
+	puts "prompts=$prompts result=$result"
+	exit 1
+}
+EXP
+chmod 0644 /tmp/persist.exp
+runuser -u persistent -- expect /tmp/persist.exp remembered || fail "persist rule"
+runuser -u permitted -- expect /tmp/persist.exp forgotten || fail "rule without persist"
 
 # Without a tty there is nobody to ask, so there must be a single failure.
 if setsid -w runuser -u permitted -- doas id -u >/tmp/out 2>&1 </dev/null; then

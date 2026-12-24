@@ -7,6 +7,8 @@ Unofficial build of [OpenDoas](https://github.com/Duncaen/OpenDoas) from this fo
   only rejected passwords are retried, not failures such as a missing tty.
 - Include the empty-`argv` fix from upstream v6.8.2, which is not in upstream's
   master branch.
+- Build with `persist` support (`--with-timestamp`), which upstream leaves off by
+  default. It does nothing unless a rule in `doas.conf` says `persist`.
 
 ## Install
 

@@ -18,7 +18,7 @@ cp -R . "$build_dir/src"
 cd "$build_dir/src"
 
 rm -f config.mk config.h
-./configure --prefix=/usr/local --with-pam
+./configure --prefix=/usr/local --with-pam --with-timestamp
 make clean
 make CFLAGS="-fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIE" \
 	LDFLAGS="-pie -Wl,-z,relro,-z,now"
